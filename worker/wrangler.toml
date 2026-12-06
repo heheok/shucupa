@@ -1,0 +1,22 @@
+name = "sibel-contact-form"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+# Runs only on the form endpoint; every other path still goes to GitHub Pages.
+routes = [
+  { pattern = "sibelacikalinakgun.com/api/contact", zone_name = "sibelacikalinakgun.com" },
+  { pattern = "www.sibelacikalinakgun.com/api/contact", zone_name = "sibelacikalinakgun.com" },
+]
+
+# No destination_address here on purpose: the recipient comes from the MAIL_TO secret,
+# so her personal address never appears in this public repo.
+send_email = [ { name = "MAILER" } ]
+
+[vars]
+MAIL_FROM = "form@sibelacikalinakgun.com"
+TURNSTILE_HOSTNAMES = "sibelacikalinakgun.com,www.sibelacikalinakgun.com"
+
+# Secrets (set with `wrangler secret put <NAME>`, never committed):
+#   TURNSTILE_SECRET  - secret key of the Turnstile widget
+#   MAIL_TO           - verified Email Routing destination address

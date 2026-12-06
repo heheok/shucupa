@@ -289,10 +289,25 @@
   #contact .wrap{text-align:center;}
   #contact h2{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.4vw,50px);margin:12px 0 10px;letter-spacing:-.01em;}
   #contact h2 em{color:var(--poppy);font-style:normal;}
-  #contact .mail{font-family:var(--display);font-weight:500;font-size:clamp(18px,3vw,30px);
-       color:var(--poppy-deep);border-bottom:1px solid var(--line);padding-bottom:3px;
-       display:inline-block;max-width:100%;overflow-wrap:anywhere;}
-  #contact .mail:hover{border-color:var(--poppy);}
+  .cform{max-width:640px;margin:30px auto 0;text-align:left;display:grid;gap:16px;}
+  .cf-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .cform label>span{display:block;font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+       color:var(--soft);font-weight:600;margin-bottom:6px;}
+  .cform input,.cform textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--surface);
+       border:1px solid var(--line);border-radius:10px;padding:12px 14px;transition:border-color .2s,box-shadow .2s;}
+  .cform textarea{resize:vertical;min-height:150px;}
+  .cform input:focus,.cform textarea:focus{outline:none;border-color:var(--poppy);box-shadow:0 0 0 3px rgba(232,115,74,.16);}
+  .cform .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;}
+  .cf-ts:empty{display:none;}
+  .cf-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;}
+  .cform button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+  .cform button:disabled{opacity:.55;cursor:wait;}
+  .cf-status{margin:0;font-size:14.5px;color:var(--soft);}
+  .cf-status.ok{color:#3f7a4c;} .cf-status.err{color:var(--poppy-deep);}
+  .contact-alt{margin:28px 0 0;font-size:14.5px;color:var(--soft);}
+  .contact-alt a{color:var(--poppy-deep);border-bottom:1px solid var(--line);overflow-wrap:anywhere;}
+  .contact-alt a:hover{border-color:var(--poppy);}
+  @media(max-width:560px){ .cf-row{grid-template-columns:1fr;} }
   .socials{display:flex;gap:24px;justify-content:center;margin-top:28px;font-size:14px;font-weight:500;flex-wrap:wrap;}
   .socials a{color:var(--soft);}
   .socials a:hover{color:var(--poppy);}
@@ -682,7 +697,20 @@
       <div class="wrap">
         <p class="overline">Contact</p>
         <h2>Say <em>hello.</em></h2>
-        <a class="mail" href="mailto:s_acikalin@hotmail.com">s_acikalin@hotmail.com</a>
+        <form class="cform" id="cform" action="/api/contact" method="post" novalidate>
+          <div class="cf-row">
+            <label><span>Name</span><input name="name" autocomplete="name" maxlength="100" required /></label>
+            <label><span>Email</span><input name="email" type="email" autocomplete="email" maxlength="200" required /></label>
+          </div>
+          <label><span>Message</span><textarea name="message" rows="6" maxlength="5000" required></textarea></label>
+          <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
+          <div class="cf-ts" id="cfTs"></div>
+          <div class="cf-actions">
+            <button class="btn primary" type="submit">Send message</button>
+            <p class="cf-status" id="cfStatus" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+        <p class="contact-alt">Or write to <a href="mailto:hello@sibelacikalinakgun.com">hello@sibelacikalinakgun.com</a></p>
         <div class="socials">
           <a href="https://www.instagram.com/sibelacikalinakgun/" target="_blank" rel="noopener">Instagram ↗</a>
           <a href="https://www.behance.net/sibelacikalinakgun" target="_blank" rel="noopener">Behance ↗</a>
@@ -854,6 +882,56 @@
     }
 
     document.getElementById("yr").textContent=new Date().getFullYear();
+
+    // ── contact form (Turnstile + Cloudflare Worker at /api/contact) ──
+    (() => {
+      const form = document.getElementById("cform");
+      const status = document.getElementById("cfStatus");
+      const btn = form.querySelector("button");
+      let widgetId = null;
+
+      const say = (msg, kind) => { status.textContent = msg; status.className = "cf-status" + (kind ? " " + kind : ""); };
+
+      window.onTurnstileLoad = () => {
+        widgetId = turnstile.render("#cfTs", {
+          sitekey: "0x4AAAAAAGingzi21loct9J8",
+          action: "contact",
+          theme: "light",
+          size: "flexible",
+          appearance: "interaction-only"
+        });
+      };
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = form.elements;
+        const name = f.name.value.trim(), email = f.email.value.trim(), message = f.message.value.trim();
+        if (!name || !message) return say("Please fill in your name and a message.", "err");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say("Please enter a valid email address.", "err");
+
+        const token = window.turnstile && widgetId !== null ? turnstile.getResponse(widgetId) : "";
+        if (!token) return say("One moment, still checking you're not a bot. Try again in a few seconds.", "err");
+
+        btn.disabled = true;
+        say("Sending…");
+        try {
+          const res = await fetch(form.action, { method: "POST", body: new FormData(form) });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            form.reset();
+            say("Thank you, your message has been sent.", "ok");
+          } else {
+            say("Sorry, the message couldn't be sent. Please try again, or email hello@sibelacikalinakgun.com.", "err");
+          }
+        } catch {
+          say("Sorry, the message couldn't be sent. Please check your connection and try again.", "err");
+        } finally {
+          btn.disabled = false;
+          turnstile.reset(widgetId); // tokens are single-use
+        }
+      });
+    })();
   </script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
 </body>
 </html>

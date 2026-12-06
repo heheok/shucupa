@@ -5,3 +5,8 @@ desktop.ini
 _pdfwork/
 new-info/
 stuff/
+
+# Cloudflare Worker local files
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars
